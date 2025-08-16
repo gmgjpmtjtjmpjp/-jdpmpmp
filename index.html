@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>フォートナイト風エイム練習</title>
+<style>
+  body { margin:0; overflow:hidden; background:#111; }
+  canvas { display:block; background:#222; }
+  #ui {
+    position:absolute; top:10px; left:10px; color:white;
+    font-family:sans-serif; font-size:20px;
+  }
+  #codeInput {
+    position:absolute; top:10px; right:10px;
+    font-size:18px; padding:5px;
+  }
+  #stick {
+    position:absolute; bottom:50px; left:50px;
+    width:120px; height:120px; border-radius:50%;
+    background:rgba(255,255,255,0.1); touch-action:none;
+  }
+  #handle {
+    position:absolute; top:40px; left:40px;
+    width:40px; height:40px; border-radius:50%;
+    background:rgba(255,255,255,0.5);
+  }
+  #gun {
+    position:absolute; bottom:0; left:50%;
+    transform:translateX(-50%);
+    width:300px; pointer-events:none;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui">Score: <span id="score">0</span></div>
+<input id="codeInput" placeholder="コード入力">
+<div id="stick"><div id="handle"></div></div>
+<img id="gun" src="https://upload.wikimedia.org/wikipedia/commons/8/87/AK-47_type_II_Part_DM-ST-89-01131.jpg">
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let score = 0;
+let targets = [];
+let crosshair = {x:canvas.width/2, y:canvas.height/2};
+let aimAssist = false;
+
+// ターゲット生成
+function spawnTarget() {
+  targets.push({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    r: 30
+  });
+  if (targets.length > 5) targets.shift();
+}
+setInterval(spawnTarget, 1500);
+
+// 入力コードでエイムアシスト切替
+document.getElementById("codeInput").addEventListener("change", e=>{
+  if(e.target.value==="7777"){
+    aimAssist = !aimAssist;
+    e.target.value="";
+    alert("エイムアシスト " + (aimAssist?"ON":"OFF"));
+  }
+});
+
+// スマホ用スティック
+const stick = document.getElementById("stick");
+const handle = document.getElementById("handle");
+let stickActive=false, angle=0, dist=0;
+
+stick.addEventListener("touchstart",e=>{stickActive=true;});
+stick.addEventListener("touchend",e=>{
+  stickActive=false; handle.style.top="40px"; handle.style.left="40px"; dist=0;
+});
+stick.addEventListener("touchmove",e=>{
+  const rect=stick.getBoundingClientRect();
+  const x=e.touches[0].clientX-(rect.left+60);
+  const y=e.touches[0].clientY-(rect.top+60);
+  angle=Math.atan2(y,x);
+  dist=Math.min(Math.sqrt(x*x+y*y),60);
+  handle.style.left=(60+Math.cos(angle)*dist-20)+"px";
+  handle.style.top=(60+Math.sin(angle)*dist-20)+"px";
+});
+
+// 発射
+window.addEventListener("click", shoot);
+window.addEventListener("touchstart", e=>{
+  if(e.target===stick||e.target===handle) return;
+  shoot();
+});
+function shoot(){
+  if(aimAssist && targets.length){
+    // 一番近いターゲットを撃つ
+    let t=targets[0];
+    let d=99999;
+    targets.forEach(tt=>{
+      let dd=(tt.x-crosshair.x)**2+(tt.y-crosshair.y)**2;
+      if(dd<d){d=dd;t=tt;}
+    });
+    score++; targets.splice(targets.indexOf(t),1);
+  } else {
+    targets.forEach((t,i)=>{
+      const dx=crosshair.x-t.x, dy=crosshair.y-t.y;
+      if(Math.sqrt(dx*dx+dy*dy)<t.r){
+        score++; targets.splice(i,1);
+      }
+    });
+  }
+  document.getElementById("score").textContent=score;
+}
+
+// PC用マウス照準
+window.addEventListener("mousemove", e=>{
+  if(!/Mobi|Android/i.test(navigator.userAgent)){
+    crosshair.x=e.clientX; crosshair.y=e.clientY;
+  }
+});
+
+// メインループ
+function loop(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // スマホ時の照準移動
+  if(/Mobi|Android/i.test(navigator.userAgent) && stickActive){
+    crosshair.x+=Math.cos(angle)*dist*0.2;
+    crosshair.y+=Math.sin(angle)*dist*0.2;
+    if(crosshair.x<0)crosshair.x=0;
+    if(crosshair.y<0)crosshair.y=0;
+    if(crosshair.x>canvas.width)crosshair.x=canvas.width;
+    if(crosshair.y>canvas.height)crosshair.y=canvas.height;
+  }
+
+  // ターゲット描画
+  ctx.fillStyle="red";
+  targets.forEach(t=>{
+    ctx.beginPath();
+    ctx.arc(t.x,t.y,t.r,0,Math.PI*2);
+    ctx.fill();
+  });
+
+  // 照準描画
+  ctx.strokeStyle="white";
+  ctx.beginPath();
+  ctx.moveTo(crosshair.x-20,crosshair.y);
+  ctx.lineTo(crosshair.x+20,crosshair.y);
+  ctx.moveTo(crosshair.x,crosshair.y-20);
+  ctx.lineTo(crosshair.x,crosshair.y+20);
+  ctx.stroke();
+
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
